@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Diamond Tunnel – Full Color No Rays</title>
+<style>
+    html, body {
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background: transparent;
+    }
+    canvas {
+        width: 100vw;
+        height: 100vh;
+        display: block;
+        background: transparent;
+    }
+</style>
+</head>
+<body>
+<canvas id="glcanvas"></canvas>
+
+<script>
+const canvas = document.getElementById("glcanvas");
+const gl = canvas.getContext("webgl", { alpha: true });
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+}
+resize();
+window.onresize = resize;
+
+const vertexShaderSource = `
+attribute vec2 a_position;
+void main() {
+    gl_Position = vec4(a_position, 0.0, 1.0);
+}
+`;
+
+// ⭐ FRAGMENT SHADER — FĂRĂ RAZE, FUNDAL MULTICOLOR, ROMBURI MULTICOLOR
+const fragmentShaderSource = `
+precision highp float;
+
+uniform float u_time;
+uniform vec2 u_res;
+
+// paletă neon
+vec3 neon(float t){
+    return 0.5 + 0.5 * cos(6.2831 * (t + vec3(0.0, 0.33, 0.67)));
+}
+
+// romb perfect
+float diamond(vec2 p){
+    p = abs(p);
+    return p.x + p.y;
+}
+
+void main(){
+    vec2 uv = (gl_FragCoord.xy - 0.5*u_res) / u_res.y;
+    float t = u_time * 0.3;
+
+    // rotire
+    float ca = cos(t * 0.25);
+    float sa = sin(t * 0.25);
+    uv = mat2(ca, -sa, sa, ca) * uv;
+
+    // warp
+    float a = atan(uv.y, uv.x);
+    float warp = sin(a * 5.0 + t * 1.8) * 0.18;
+
+    // particule
+    float particles = sin((uv.x + uv.y) * 14.0 + t * 4.0) * 0.08;
+
+    // distanță rombică
+    float r = diamond(uv);
+
+    // index romb
+    float ringIndex = floor(r * 12.0 - t * 4.0);
+
+    // fract pentru poziția în romb
+    float layer = fract(r * 12.0 - t * 4.0);
+
+    // ⭐ LINII MAI GROASE
+    float edge = smoothstep(0.06, 0.0, abs(layer - 0.5));
+
+    // ⭐ CULOARE ROMB (contur)
+    vec3 rombColor = neon(ringIndex * 0.2 + t * 0.3);
+
+    // ⭐ CULOARE FUNDAL (spațiile dintre romburi)
+    vec3 bgColor = neon(ringIndex * 0.15 + t * 0.5 + 1.0);
+
+    // combinare: romb + fundal
+    vec3 col = mix(bgColor, rombColor, edge);
+
+    // adăugăm efectele tale originale (fără raze)
+    col += (warp + particles) * 0.25;
+
+    gl_FragColor = vec4(col, 0.85);
+}
+`;
+
+function createShader(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    return shader;
+}
+
+const vs = createShader(gl.VERTEX_SHADER, vertexShaderSource);
+const fs = createShader(gl.FRAGMENT_SHADER, fragmentShaderSource);
+
+const program = gl.createProgram();
+gl.attachShader(program, vs);
+gl.attachShader(program, fs);
+gl.linkProgram(program);
+gl.useProgram(program);
+
+const positionBuffer = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+gl.bufferData(
+    gl.ARRAY_BUFFER,
+    new Float32Array([
+        -1, -1,
+         1, -1,
+        -1,  1,
+        -1,  1,
+         1, -1,
+         1,  1
+    ]),
+    gl.STATIC_DRAW
+);
+
+const positionLocation = gl.getAttribLocation(program, "a_position");
+gl.enableVertexAttribArray(positionLocation);
+gl.vertexAttribPointer(positionLocation, 2, gl.FLOAT, false, 0, 0);
+
+const timeLocation = gl.getUniformLocation(program, "u_time");
+const resLocation = gl.getUniformLocation(program, "u_res");
+
+let start = performance.now();
+
+function render() {
+    let now = performance.now();
+    let t = (now - start) * 0.001;
+
+    gl.uniform1f(timeLocation, t);
+    gl.uniform2f(resLocation, canvas.width, canvas.height);
+
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    requestAnimationFrame(render);
+}
+
+render();
+</script>
+</body>
+</html>
